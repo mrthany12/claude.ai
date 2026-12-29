@@ -25,8 +25,9 @@ def patch_sources(root: Path) -> None:
     movement_cpp = root / "movement.cpp"
     client_cpp = root / "client.cpp"
     aimbot_cpp = root / "aimbot.cpp"
+    menu_cpp = root / "menu.cpp"
 
-    for path in (movement_h, movement_cpp, client_cpp, aimbot_cpp):
+    for path in (movement_h, movement_cpp, client_cpp, aimbot_cpp, menu_cpp):
         if not path.is_file():
             raise FileNotFoundError(f"Required source file not found: {path}")
 
@@ -36,6 +37,7 @@ def patch_sources(root: Path) -> None:
         movement_cpp: movement_cpp.read_text(encoding="utf-8"),
         client_cpp: client_cpp.read_text(encoding="utf-8"),
         aimbot_cpp: aimbot_cpp.read_text(encoding="utf-8"),
+        menu_cpp: menu_cpp.read_text(encoding="utf-8"),
     }
 
     h = contents[movement_h]
@@ -311,6 +313,9 @@ def patch_sources(root: Path) -> None:
     contents[movement_cpp] = m
     contents[client_cpp] = c
     contents[aimbot_cpp] = a
+    contents[menu_cpp] = replace_once(
+        contents[menu_cpp], '"jump-scout"', '"jump-shot"', "menu.cpp option label"
+    )
 
     for path, text in contents.items():
         with path.open("w", encoding="utf-8", newline="\n") as handle:
