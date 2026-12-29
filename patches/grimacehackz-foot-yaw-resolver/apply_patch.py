@@ -406,8 +406,8 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
 	if (stopped_from_move || landed)
 	{
 		data->m_lby_timer = record->m_anim_time + 0.22f;
-		data->m_updates_post_lby = 0;
-		data->m_cant_predict_lby = false;
+		data->m_updates_post_lby = -1;
+		data->m_cant_predict_lby = true;
 		data->m_update_offsets.clear();
 		data->m_979_count = 0;
 		data->m_old_979_count = 0;
@@ -415,6 +415,13 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
 
 '''
     rc = replace_once(rc, resolve_stand_prefix, stand_transition, "resolver.cpp stand timer transition")
+    rc = replace_once(
+        rc,
+        "data->m_cant_predict_lby && data->m_body == data->m_old_body",
+        "data->m_cant_predict_lby && data->m_body == data->m_old_body "
+        "&& (data->m_lby_timer <= 0.f || record->m_anim_time < data->m_lby_timer)",
+        "resolver.cpp delayed stop/landing LBY gate",
+    )
 
     select_anchor = "\trecord->m_eye_angles.y = SelectBest( GetTrack( data, record, clamp_preference ), data, record, angles, clamp_preference ).second;"
     footyaw_candidates = r'''	float observed_foot_yaw = 0.f;
