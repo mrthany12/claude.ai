@@ -340,22 +340,24 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
 
 		const bool move_layer_transition = previous
 			&& fabsf(cur->m_layers[6].m_weight - previous->m_layers[6].m_weight) > 0.15f;
+		const bool primary_adjust_event = sequence_entered || cycle_wrapped || weight_started || reset_marker;
+		const bool supporting_transition = alive_loop_transition || move_layer_transition;
 		const bool adjust_event = is_979
-			&& (sequence_entered || cycle_wrapped || weight_started || reset_marker);
+			&& (primary_adjust_event
+				|| (supporting_transition && (adjust.m_weight > 0.001f || adjust.m_cycle <= 0.001f)));
 
 		if (i == 0 && adjust_event
 			&& (cur->m_flags & FL_ONGROUND)
 			&& cur->m_velocity.length_2d() <= 1.f
-			&& !data->m_cant_predict_lby
-			&& (sequence_entered || cycle_wrapped || weight_started || reset_marker
-				|| alive_loop_transition || move_layer_transition))
+			&& !data->m_cant_predict_lby)
 		{
 			const float interval = g_csgo.m_globals ? g_csgo.m_globals->m_interval : 0.015625f;
+			const float event_time = record ? record->m_anim_time : cur->m_anim_time;
 			const bool duplicate_time = !data->m_update_offsets.empty()
-				&& fabsf(data->m_update_offsets.front().second - cur->m_anim_time) < interval * 0.5f;
+				&& fabsf(data->m_update_offsets.front().second - event_time) < interval * 0.5f;
 
 			if (!duplicate_time)
-				data->m_update_offsets.push_front({ data->m_updates_post_lby, cur->m_anim_time });
+				data->m_update_offsets.push_front({ data->m_updates_post_lby, event_time });
 		}
 
 		// Preserve the existing 979 record counts used by the resolver's parity logic.
