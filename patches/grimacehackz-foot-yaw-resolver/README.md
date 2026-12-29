@@ -8,7 +8,7 @@ This patch extends the existing resolver in the password-protected Grimacehackz 
 - Parses the protobuf wire data directly, with no protobuf runtime dependency: outer field 2 contains entity updates; nested field 1 is the entity index and nested field 6 is `angle_y`.
 - Stores each foot-yaw observation against the entity pointer, spawn time, receipt time and last observed origin. Samples expire after 1.25 seconds and are ignored if the target has moved more than 64 units or respawned.
 - Adds a foot-yaw-centered 10-degree brute-force candidate band to the existing standing resolver. Candidate priority is ordered toward the latest valid server foot-yaw observation; existing shot-log selection, angle blacklists and miss-based brute force remain in place.
-- On a valid walk-to-stand desync solve, uses the observed server foot yaw as the animation state's absolute yaw and updates the body-yaw pose parameter; the existing layer-6 playback-rate brute force remains the fallback when the sample is stale or unavailable.
+- On a valid stand-to-move desync solve, uses a sufficiently fresh observed server foot yaw as the animation state's absolute yaw and updates the body-yaw pose parameter; the existing layer-6 playback-rate brute force remains the fallback when the sample is stale or unavailable.
 - Uses a fresh foot-yaw observation as an airborne fallback when there is no new LBY update.
 - Improves LBY prediction at movement-stop and landing transitions using layer 5 (land), layer 6 (move), layer 11 (alive loop), and layer 3's activity-979 sequence/cycle/weight transitions.
 - Keeps the existing LBY cadence history and blacklisted-timing logic, but logs distinct animation transitions instead of relying only on an exact zero-weight/zero-cycle layer snapshot.
