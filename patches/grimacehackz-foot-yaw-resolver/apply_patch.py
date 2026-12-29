@@ -269,8 +269,12 @@ bool Resolver::GetNetworkFootYaw(AimPlayer* data, LagRecord* record, float& foot
 	if (age < -0.05f || age > 1.25f)
 		return false;
 
-	// A spotted-entity packet is intermittent. Do not carry its angle over a teleport
-	// or a meaningful movement since the sample was received.
+	// A spotted-entity packet is intermittent. On a moving target, require a much
+	// fresher sample; while standing, the 1.25s window remains useful for LBY solving.
+	if (record->m_velocity.length_2d() > 10.f && age > 0.20f)
+		return false;
+
+	// Do not carry the angle over a teleport or meaningful movement since receipt.
 	if ((record->m_origin - data->m_network_foot_yaw_origin).length_sqr() > (64.f * 64.f))
 		return false;
 
@@ -474,7 +478,7 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
     )
 
     # A fresh spotted-entity angle is the server's absolute/feet yaw. Use it as the
-    # animation-state absolute yaw on the walk-to-stand desync solve, then retain the
+    # animation-state absolute yaw on the stand-to-move desync solve, then retain the
     # existing layer-6 playback-rate solver as the fallback when no fresh sample exists.
     twist_anchor = (
         "\tif ( abs( math::NormalizedAngle( record->m_max_feet_yaw - record->m_min_feet_yaw ) ) <= 5.f )\n"
