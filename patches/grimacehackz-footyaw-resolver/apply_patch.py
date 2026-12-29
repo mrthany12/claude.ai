@@ -42,16 +42,16 @@ def patch_sources(root: Path) -> None:
         "includes.h foot-yaw include")
 
     h = data["hooks.h"]
-    h = replace_once(h, "#pragma once\n", "#pragma once\n\nclass bf_read;\n", "hooks.h bf_read forward")
+    # CS:GO 2018 uses the protobuf-buffer DispatchUserMessage ABI, not bf_read&.
     h = replace_once(
         h, "using FrameStageNotify_t = void( __thiscall* )( void*, Stage_t );\n",
         "using FrameStageNotify_t = void( __thiscall* )( void*, Stage_t );\n"
-        "    using DispatchUserMessage_t = bool( __thiscall* )( void*, int, bf_read& );\n",
+        "    using DispatchUserMessage_t = bool( __thiscall* )( void*, int, int32, int, const void* );\n",
         "hooks.h dispatch typedef")
     h = replace_once(
         h, "bool                     TempEntities( void* msg );\n",
         "bool                     TempEntities( void* msg );\n"
-        "    bool                     DispatchUserMessage( int msg_type, bf_read& msg_data );\n",
+        "    bool                     DispatchUserMessage( int msg_type, int32 nFlags, int size, const void* msg );\n",
         "hooks.h dispatch method")
     data["hooks.h"] = h
 
@@ -81,33 +81,24 @@ def patch_sources(root: Path) -> None:
 
     clientdll = data["clientdll.cpp"]
     dispatch = (
-        "bool Hooks::DispatchUserMessage(int msg_type, bf_read& msg_data)\n"
+        "bool Hooks::DispatchUserMessage(int msg_type, int32 nFlags, int size, const void* msg)\n"
         "{\n"
-        "    if (msg_type == 25)\n"
+        "    if (msg_type == 25 && msg && size > 0 && size <= 65536 && g_csgo.m_globals)\n"
         "    {\n"
-        "        std::size_t payload_bytes = static_cast<std::size_t>(msg_data.m_nDataBytes);\n"
-        "        if (msg_data.m_nDataBits > 0)\n"
-        "            payload_bytes = std::min(payload_bytes, (static_cast<std::size_t>(msg_data.m_nDataBits) + 7u) / 8u);\n"
-        "\n"
-        "        if (msg_data.m_pDataIn && payload_bytes > 0 && payload_bytes <= 65536u && g_csgo.m_globals)\n"
-        "        {\n"
-        "            const auto* payload = reinterpret_cast<const std::uint8_t*>(msg_data.m_pDataIn);\n"
-        "            g_footyaw_store.ParseAndStore(payload, payload_bytes, g_csgo.m_globals->m_curtime);\n"
-        "        }\n"
-        "        else\n"
-        "        {\n"
-        "            footyaw::DebugLog(\"type-25 message had no usable bf_read payload: ptr=%p bytes=%zu bits=%d\",\n"
-        "                static_cast<const void*>(msg_data.m_pDataIn), payload_bytes, msg_data.m_nDataBits);\n"
-        "        }\n"
+        "        footyaw::g_footyaw_store.ParseAndStore(\n"
+        "            static_cast<const std::uint8_t*>(msg),\n"
+        "            static_cast<std::size_t>(size),\n"
+        "            g_csgo.m_globals->m_curtime\n"
+        "        );\n"
         "    }\n"
         "\n"
-        "    return g_hooks.m_client.GetOldMethod< DispatchUserMessage_t >( CHLClient::DISPATCHUSERMESSAGE )( this, msg_type, msg_data );\n"
+        "    return g_hooks.m_client.GetOldMethod< DispatchUserMessage_t >( CHLClient::DISPATCHUSERMESSAGE )( this, msg_type, nFlags, size, msg );\n"
         "}\n\n"
     )
     clientdll = replace_once(clientdll, "void Hooks::Shutdown()\n{\n", dispatch + "void Hooks::Shutdown()\n{\n", "clientdll.cpp dispatch implementation")
     clientdll = replace_once(
         clientdll, "void Hooks::LevelShutdown()\n{\n\tg_aimbot.reset();\n",
-        "void Hooks::LevelShutdown()\n{\n\tg_aimbot.reset();\n\tg_footyaw_store.Clear();\n",
+        "void Hooks::LevelShutdown()\n{\n\tg_aimbot.reset();\n\tfootyaw::g_footyaw_store.Clear();\n",
         "clientdll.cpp clear samples")
     data["clientdll.cpp"] = clientdll
 
@@ -132,7 +123,7 @@ def patch_sources(root: Path) -> None:
         "{\n"
         "    if (!record || !record->m_player || !g_csgo.m_globals) return;\n"
         "    footyaw::Sample sample{};\n"
-        "    if (!g_footyaw_store.Get(record->m_player->index(), g_csgo.m_globals->m_curtime, sample)) return;\n"
+        "    if (!footyaw::g_footyaw_store.Get(record->m_player->index(), g_csgo.m_globals->m_curtime, sample)) return;\n"
         "    float min_yaw = -58.f, max_yaw = 58.f;\n"
         "    GetNetworkFootYawOffsets(record->m_player, min_yaw, max_yaw);\n"
         "    const std::size_t old_count = angles.size();\n"
@@ -159,8 +150,9 @@ def patch_sources(root: Path) -> None:
         "\tfloat best_chance = -FLT_MAX;\n\tfloat best_angle = -1.f;\n"
         "\tfootyaw::Sample network_foot_yaw{};\n"
         "\tconst float network_time = g_csgo.m_globals ? g_csgo.m_globals->m_curtime : 0.f;\n"
-        "\tconst bool has_network_foot_yaw = record && record->m_player && g_csgo.m_globals\n"
-        "\t\t&& g_footyaw_store.Get(record->m_player->index(), network_time, network_foot_yaw);\n"
+        "\tbool has_network_foot_yaw = false;\n"
+        "\tif (record && record->m_player && g_csgo.m_globals)\n"
+        "\t\thas_network_foot_yaw = footyaw::g_footyaw_store.Get(record->m_player->index(), network_time, network_foot_yaw);\n"
         "\tfloat network_min_yaw = -58.f, network_max_yaw = 58.f;\n"
         "\tif (record && record->m_player) GetNetworkFootYawOffsets(record->m_player, network_min_yaw, network_max_yaw);\n",
         "resolver network sample selection state")
