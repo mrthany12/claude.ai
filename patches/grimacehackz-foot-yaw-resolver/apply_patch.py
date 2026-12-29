@@ -108,7 +108,7 @@ def patch_sources(root: Path) -> None:
     rc = src["resolver_cpp"]
     rc = replace_once(
         rc,
-        "void Resolver::MatchShot(AimPlayer* data, LagRecord* record)\n",
+        "void Resolver::MatchShot( AimPlayer* data, LagRecord* record )\n",
         r'''namespace
 {
 	bool ReadSpottedVarInt(const unsigned char*& cursor, const unsigned char* end, unsigned long long& value)
@@ -383,7 +383,7 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
 }'''
     rc = replace_function(
         rc,
-        "void Resolver::CheckAnimations(LagRecord* record, AimPlayer* data)\n",
+        "void Resolver::CheckAnimations( LagRecord* record, AimPlayer* data )\n",
         "\nint Resolver::GetTimingOffset(",
         check_animations,
         "resolver.cpp CheckAnimations",
