@@ -78,20 +78,6 @@ def patch_sources(root: Path) -> None:
         "\tbool m_network_foot_yaw_valid = false;\n",
         "aimbot.h foot-yaw storage",
     )
-    a = replace_once(
-        a,
-        "\t\tm_facing_player = nullptr;\n",
-        "\t\tm_facing_player = nullptr;\n"
-        "\t\tm_network_foot_yaw = 0.f;\n"
-        "\t\tm_network_foot_yaw_time = -1.f;\n"
-        "\t\tm_network_foot_yaw_origin = {};\n"
-        "\t\tm_network_foot_yaw_spawn = -1.f;\n"
-        "\t\tm_network_foot_yaw_owner = nullptr;\n"
-        "\t\tm_network_foot_yaw_samples = 0;\n"
-        "\t\tm_network_foot_yaw_valid = false;\n",
-        "aimbot.h foot-yaw reset",
-    )
-
     rh = src["resolver_h"]
     rh = replace_once(
         rh,
