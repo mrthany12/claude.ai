@@ -533,12 +533,11 @@ void Aimbot::think()
 	if ( !best.player || !best.record )
 		return;
 
-	// Reuse the existing jump-scout option and trigger once at the apex.
+	// Reuse the existing jump-stop option for any weapon handled by this aimbot.
+	// ScanPlayer has already accepted the target against the active weapon settings.
 	if ( g_Variables.m_bools[ "aimbot_jump_stop" ]
-		&& g_ctx.m_weapon_id == SSG08
 		&& !( g_ctx.m_flags & FL_ONGROUND )
-		&& g_movement.IsAtJumpApex()
-		&& best.damage >= 100.f )
+		&& g_movement.IsAtJumpApex() )
 	{
 		g_movement.StartAirStop();
 		g_movement.ApplyAirStop( g_ctx.m_cmd );
