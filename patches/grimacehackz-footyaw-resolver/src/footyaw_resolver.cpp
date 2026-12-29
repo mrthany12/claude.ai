@@ -88,8 +88,12 @@ bool Store::ParseAndStore(const std::uint8_t* d,std::size_t n,float now) {
     const float previous=s.yaw;
     const bool had_previous=s.valid;
     s.yaw=float(yaw); s.received_at=now; s.entity_index=idx; s.valid=true; any=true;
-    DebugLog("sample update: entity=%d foot_yaw=%.1f time=%.3f previous=%s%.1f",
-             idx,s.yaw,now,had_previous?"":"n/a ",had_previous?previous:0.f);
+    if(had_previous)
+     DebugLog("sample update: entity=%d foot_yaw=%.1f time=%.3f previous=%.1f",
+              idx,s.yaw,now,previous);
+    else
+     DebugLog("sample update: entity=%d foot_yaw=%.1f time=%.3f previous=none",
+              idx,s.yaw,now);
    } else {
     DebugLog("entity update ignored: parsed=%d entity=%d has_yaw=%d yaw=%d",
              parsed?1:0,idx,has?1:0,yaw);
