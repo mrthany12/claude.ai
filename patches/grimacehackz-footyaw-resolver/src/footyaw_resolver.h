@@ -4,6 +4,12 @@
 #include <cstdint>
 
 namespace footyaw {
+using DebugCallback = void (*)(const char* message);
+
+// Optional process-wide logger callback. Set to nullptr to disable diagnostics.
+void SetDebugCallback(DebugCallback callback);
+void DebugLog(const char* format, ...);
+
 struct Sample {
  float yaw=0.f;
  float received_at=-1.f;
@@ -27,17 +33,13 @@ private:
 
 struct Candidate {
  float eye_yaw=0.f;
- // This is the foot yaw predicted by running the candidate eye yaw through
- // the local animation-state reconstruction, not the candidate eye yaw itself.
+ // Foot yaw predicted by running candidate eye yaw through animation-state reconstruction.
  float predicted_foot_yaw=0.f;
  float prior_weight=1.f;
  float weight=0.f;
  float foot_yaw_error=0.f;
 };
 
-// Ranks resolver candidates using the server-networked foot yaw as evidence.
-// Candidates must carry their predicted foot yaw from the animation-state pass.
-// Misses advance through the ranked list, so this remains brute-force resolution.
 class BruteForce {
 public:
  static constexpr std::size_t kMaxCandidates=32;
