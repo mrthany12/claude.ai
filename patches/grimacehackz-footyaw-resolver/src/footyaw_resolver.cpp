@@ -12,15 +12,6 @@ float NormalizeYaw(float yaw) {
  while(yaw< -180.f) yaw+=360.f;
  return yaw;
 }
-std::uint32_t CrcUpdate(std::uint32_t crc,std::uint8_t value) {
- for(int i=0;i<8;i++) {
-  const std::uint32_t mix=(crc^value)&1u;
-  crc>>=1;
-  if(mix) crc^=0xedb88320u;
-  value>>=1;
- }
- return crc;
-}
 }
 
 Store g_footyaw_store{};
