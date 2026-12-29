@@ -33,3 +33,7 @@ The `--source` form edits the extracted source tree in place. The original ZIP r
 The spotted-entity message is intermittent (server scheduled, not a live per-tick angle stream), so the sample is a short-lived anchor, not permanent ground truth. The origin-distance and spawn-time checks prevent an old sample from being reused after movement or entity reuse.
 
 This patch is source-level only. The legacy Windows x86 project cannot be compiled or run in this environment, so it has not been compile-tested or gameplay-tested. Build with the project's original Visual Studio toolchain and validate on a permitted test server. Keep in mind that the resolver remains heuristic: server foot yaw constrains the likely eye-yaw range but does not reveal the eye yaw exactly.
+
+## Source reference
+
+The 2018 client/server implementation reference is [KittenPopo's CS:GO 2018 source](https://gitlab.com/KittenPopo/csgo-2018-source/). The hook parses the `ProcessSpottedEntityUpdate` usermessage shape and treats its `angle_y` as the intermittent absolute/feet-yaw observation described in that source and the associated networking analysis.
