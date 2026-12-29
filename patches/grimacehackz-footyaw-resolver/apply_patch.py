@@ -226,10 +226,10 @@ def patch_sources(root: Path) -> None:
 
     # All anchors are validated before the first source write.
     for name, content in data.items():
-        paths[name].write_text(content, encoding="utf-8", newline="\n")
+        paths[name].write_text(content, encoding="utf-8")
     for filename in ("footyaw_resolver.h", "footyaw_resolver.cpp"):
         target = root / filename
-        target.write_text((helper_dir / filename).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        target.write_text((helper_dir / filename).read_text(encoding="utf-8"), encoding="utf-8")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Integrate network foot-yaw sampling and resolver weighting.")
