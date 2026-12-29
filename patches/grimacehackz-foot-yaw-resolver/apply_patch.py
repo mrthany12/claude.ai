@@ -473,6 +473,41 @@ void Resolver::MatchShot(AimPlayer* data, LagRecord* record)
         "resolver.cpp ResolveAir",
     )
 
+    # A fresh spotted-entity angle is the server's absolute/feet yaw. Use it as the
+    # animation-state absolute yaw on the walk-to-stand desync solve, then retain the
+    # existing layer-6 playback-rate solver as the fallback when no fresh sample exists.
+    twist_anchor = (
+        "\tif ( abs( math::NormalizedAngle( record->m_max_feet_yaw - record->m_min_feet_yaw ) ) <= 5.f )\n"
+        "\t\treturn;"
+    )
+    twist_fo_yaw = r'''	float observed_foot_yaw = 0.f;
+	if (GetNetworkFootYaw(data, record, observed_foot_yaw))
+	{
+		data->m_player->SetAnimLayers(previous->m_layers);
+		*state = record->m_old_state;
+		state->m_abs_yaw = observed_foot_yaw;
+		data->UpdatePlayerAnims(state);
+		CheckUnclamped(data, state->m_abs_yaw);
+
+		float flAimYaw = math::AngleDiff(state->m_eye_yaw, state->m_abs_yaw);
+		if (flAimYaw >= 0 && state->m_aim_yaw_max != 0)
+			flAimYaw = (flAimYaw / state->m_aim_yaw_max) * -60.0f;
+		else if (state->m_aim_yaw_min != 0)
+			flAimYaw = (flAimYaw / state->m_aim_yaw_min) * 60.0f;
+
+		g_csgo.m_model_cache->BeginLock();
+		{
+			data->m_player->SetPoseParameter(PLAYER_POSE_PARAM_BODY_YAW, flAimYaw);
+		}
+		g_csgo.m_model_cache->EndLock();
+
+		data->m_detected_desync = true;
+		return;
+	}
+
+''' + twist_anchor
+    rc = replace_once(rc, twist_anchor, twist_fo_yaw, "resolver.cpp ResolveTwist foot-yaw anchor")
+
     # Extend the VMT hook interface and retain the original trampoline returned by VMT::add.
     hh = src["hooks_h"]
     hh = replace_once(
