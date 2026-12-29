@@ -523,8 +523,10 @@ bool Hooks::DispatchUserMessage(int msg_type, bf_read& msg_data)
 		}
 	}
 
-	return m_DispatchUserMessage_original
-		? m_DispatchUserMessage_original(this, msg_type, msg_data)
+	// VMT callbacks receive the hooked CHLClient pointer as this; the saved
+	// trampoline lives on the global Hooks instance, not on that interface object.
+	return g_hooks.m_DispatchUserMessage_original
+		? g_hooks.m_DispatchUserMessage_original(this, msg_type, msg_data)
 		: false;
 }
 
