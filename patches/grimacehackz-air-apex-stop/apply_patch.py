@@ -270,6 +270,7 @@ def patch_sources(root: Path) -> None:
     )
     c = replace_once(
         c,
+        "\t// predict 1 tick ahead.\n"
         "\tg_inputpred.predict();\n\n"
         "\tg_inputpred.GetDatamap( g_inputpred.og_predicted );",
         "\tg_inputpred.predict();\n"
