@@ -1,77 +1,52 @@
-# Networked foot-yaw weighted brute-force resolver helper
+# Foot-yaw network hook + weighted resolver integration
 
-## Files
-- `footyaw_resolver.h`
-- `footyaw_resolver.cpp`
+This patch now wires the spotted-entity usermessage into the actual source tree and uses the samples in the resolver. It is built against the source archive in this repository.
 
-Add both files to the project. This helper has no dependency on your project's logging framework.
+## What it hooks
 
-## Enable debug output
+- `CHLClient::DISPATCHUSERMESSAGE` VMT slot 37.
+- Filters legacy usermessage type 25 (`ProcessSpottedEntityUpdate`).
+- Reads the payload from the archived `bf_read::m_pDataIn` and `m_nDataBytes` fields without changing the engine reader's cursor.
+- Parses outer field 2; nested field 1 is entity index and nested field 6 is `angle_y` (server foot yaw).
+- Stores timestamped samples per entity; samples expire after 1.5 seconds.
 
-Set an optional callback once during initialization:
+## Resolver integration
 
-```cpp
-#include "footyaw_resolver.h"
-#include <Windows.h>
-#include <cstdio>
+The archive's `ResolveStand` already builds candidate eye yaws and chooses with `SelectBest`. The patch adds eye-yaw candidates centered on the measured network foot yaw, across the current animstate aim-yaw min/max range (10-degree steps). It then adds a Gaussian heuristic weight to the existing track score.
 
-static void FootYawDebug(const char* message) {
-    char line[600];
-    std::snprintf(line, sizeof(line), "[footyaw] %s\\n", message);
-    OutputDebugStringA(line);
-}
+The preferred edge is selected from the observed relationship between network foot yaw and lower-body yaw, mirroring the logic already present in the archive's `AbsYawLog`:
+- positive `foot_yaw - LBY`: favor `foot_yaw + aim_yaw_max`
+- otherwise: favor `foot_yaw + aim_yaw_min`
 
-// During initialization:
-footyaw::SetDebugCallback(&FootYawDebug);
+Weight fades linearly to zero over the 1.5-second sample lifetime. Existing shot-history scores and blacklisted-angle miss progression remain in place. If no fresh sample is available, the resolver follows its original path.
 
-// To turn diagnostics off:
-// footyaw::SetDebugCallback(nullptr);
+The base resolver already uses layer 3 activity 979 for LBY timing, and uses layers 6/11 during animation/velocity reconstruction. This patch leaves those existing routines intact.
+
+## Debugging
+
+The patch installs an `OutputDebugStringA` callback. Open Visual Studio's Output window with Debug output selected. It logs:
+- accepted/rejected type-25 protobuf updates
+- entity indices, received foot yaw and timestamps
+- candidate-pool additions and current aim-yaw limits
+- each candidate's foot-yaw weight, track score and combined score
+- selected eye yaw and sample age
+
+## Apply
+
+The patcher can either extract the repository ZIP itself or patch an existing extracted source folder:
+
+```bat
+python apply_patch.py --archive "grimacehackz hackvshack.net.zip" --password "hvh.net" --output "grimacehackz-footyaw-build"
 ```
 
-Open Visual Studio's **Output** window and select **Debug** output. You can instead route the callback into your project's logger. Debugging is silent by default until the callback is installed.
+To patch a source folder you already extracted (preserves other local source edits):
 
-The logs report:
-- each accepted network foot-yaw sample and its entity index / timestamp
-- malformed or ignored protobuf updates
-- missing and expired samples
-- each candidate's eye yaw, predicted foot yaw, angular error, prior, evidence and final weight
-- the stable-sorted candidate order and which rank was selected for the current miss count
+```bat
+python apply_patch.py --source "C:\path\to\grimacehackz"
+```
 
-## Weighting
+The script also adds `footyaw_resolver.cpp` to `supremacy_csgo.vcxproj` and the matching Visual Studio filters. Rebuild the `.sln` after applying.
 
-For every brute-force candidate, reconstruct its animation state and fill:
-- `eye_yaw`: eye-yaw candidate to apply if selected
-- `predicted_foot_yaw`: foot yaw predicted by that reconstructed animation state
-- `prior_weight`: optional existing resolver prior; use `1.0f` if none
+## Validation
 
-The helper compares predicted foot yaw with the network sample using circular angular distance:
-
-`angular = exp(-0.5 * (angle_error / sigma)^2)`
-
-It fades the evidence as the sample ages:
-
-`freshness = max(0, 1 - sample_age / max_age)`
-
-Then:
-
-`weight = prior_weight * (1 + 3 * angular * freshness)`
-
-Candidates are stable-sorted by descending weight. The existing per-player miss count selects the next candidate from that order. On a confirmed hit, reset that player's miss count. Defaults are sigma = 15 degrees and sample max age = 1.5 seconds.
-
-**Compare the network foot-yaw sample with predicted foot yaw, not directly with the eye-yaw candidate.**
-
-## Integration required
-
-This is a helper, not a finished game hook. Your client must:
-1. Own one `footyaw::Store` and clear it on disconnect / level shutdown.
-2. Hook spotted-entity usermessage type 25 and pass only the protobuf payload bytes to `ParseAndStore`.
-3. Build the resolver's current brute-force candidates, reconstruct each candidate's animation state to get `predicted_foot_yaw`, then call `GetCandidateByMiss`.
-4. Fall back to the existing resolver when there is no fresh foot-yaw sample.
-
-The spotted-entity message is intermittent; it is not a continuous angle feed. Verify the usermessage hook signature and bit-reader handling against your exact source build.
-
-## Wire schema references
-- https://github.com/SteamTracking/Protobufs/blob/master/csgo/cstrike15_usermessages.proto
-- https://gitlab.com/KittenPopo/csgo-2018-source
-
-No compile or in-game test has been performed.
+The hook signature follows this archive's VMT wrapper and the `bf_read` fields in its `engineclient.h`. No Windows x86 game-client build or in-game packet capture has been run here. Verify the debug output shows `network sample` lines before expecting weighted resolver candidates. If those lines do not appear, usermessage 25 is not reaching this hook or the packet schema differs in the running build.
