@@ -42,16 +42,16 @@ def patch_sources(root: Path) -> None:
         "includes.h foot-yaw include")
 
     h = data["hooks.h"]
-    # CS:GO 2018 uses the protobuf-buffer DispatchUserMessage ABI, not bf_read&.
+    h = replace_once(h, "#pragma once\n", "#pragma once\n\nclass bf_read;\n", "hooks.h bf_read forward")
     h = replace_once(
         h, "using FrameStageNotify_t = void( __thiscall* )( void*, Stage_t );\n",
         "using FrameStageNotify_t = void( __thiscall* )( void*, Stage_t );\n"
-        "    using DispatchUserMessage_t = bool( __thiscall* )( void*, int, int32, int, const void* );\n",
+        "    using DispatchUserMessage_t = bool( __thiscall* )( void*, int, bf_read& );\n",
         "hooks.h dispatch typedef")
     h = replace_once(
         h, "bool                     TempEntities( void* msg );\n",
         "bool                     TempEntities( void* msg );\n"
-        "    bool                     DispatchUserMessage( int msg_type, int32 nFlags, int size, const void* msg );\n",
+        "    bool                     DispatchUserMessage( int msg_type, bf_read& msg_data );\n",
         "hooks.h dispatch method")
     data["hooks.h"] = h
 
@@ -81,18 +81,22 @@ def patch_sources(root: Path) -> None:
 
     clientdll = data["clientdll.cpp"]
     dispatch = (
-        "bool Hooks::DispatchUserMessage(int msg_type, int32 nFlags, int size, const void* msg)\n"
+        "bool Hooks::DispatchUserMessage(int msg_type, bf_read& msg_data)\n"
         "{\n"
-        "    if (msg_type == 25 && msg && size > 0 && size <= 65536 && g_csgo.m_globals)\n"
+        "    if (msg_type == 25)\n"
         "    {\n"
-        "        footyaw::g_footyaw_store.ParseAndStore(\n"
-        "            static_cast<const std::uint8_t*>(msg),\n"
-        "            static_cast<std::size_t>(size),\n"
-        "            g_csgo.m_globals->m_curtime\n"
-        "        );\n"
+        "        std::size_t payload_bytes = static_cast<std::size_t>(msg_data.m_nDataBytes);\n"
+        "        if (msg_data.m_nDataBits > 0)\n"
+        "            payload_bytes = std::min(payload_bytes, (static_cast<std::size_t>(msg_data.m_nDataBits) + 7u) / 8u);\n"
+        "\n"
+        "        if (msg_data.m_pDataIn && payload_bytes > 0 && payload_bytes <= 65536u && g_csgo.m_globals)\n"
+        "        {\n"
+        "            const auto* payload = reinterpret_cast<const std::uint8_t*>(msg_data.m_pDataIn);\n"
+        "            footyaw::g_footyaw_store.ParseAndStore(payload, payload_bytes, g_csgo.m_globals->m_curtime);\n"
+        "        }\n"
         "    }\n"
         "\n"
-        "    return g_hooks.m_client.GetOldMethod< DispatchUserMessage_t >( CHLClient::DISPATCHUSERMESSAGE )( this, msg_type, nFlags, size, msg );\n"
+        "    return g_hooks.m_client.GetOldMethod< DispatchUserMessage_t >( CHLClient::DISPATCHUSERMESSAGE )( this, msg_type, msg_data );\n"
         "}\n\n"
     )
     clientdll = replace_once(clientdll, "void Hooks::Shutdown()\n{\n", dispatch + "void Hooks::Shutdown()\n{\n", "clientdll.cpp dispatch implementation")
