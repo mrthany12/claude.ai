@@ -5,8 +5,6 @@
 
 namespace footyaw {
 using DebugCallback = void (*)(const char* message);
-
-// Optional process-wide logger callback. Set to nullptr to disable diagnostics.
 void SetDebugCallback(DebugCallback callback);
 void DebugLog(const char* format, ...);
 
@@ -31,29 +29,11 @@ private:
  static bool ParseEntity(const std::uint8_t* data,std::size_t size,int& index,int& yaw,bool& has_yaw);
 };
 
-struct Candidate {
- float eye_yaw=0.f;
- // Foot yaw predicted by running candidate eye yaw through animation-state reconstruction.
- float predicted_foot_yaw=0.f;
- float prior_weight=1.f;
- float weight=0.f;
- float foot_yaw_error=0.f;
-};
+extern Store g_footyaw_store;
 
-class BruteForce {
-public:
- static constexpr std::size_t kMaxCandidates=32;
- static float FootYawWeight(const Sample& sample,float predicted_foot_yaw,float now,
-                            float sigma_degrees=15.f,float max_age=Store::kMaxAge);
- static bool OrderByFootYaw(const Store& store,int entity_index,float now,
-                            Candidate* candidates,std::size_t count,
-                            float sigma_degrees=15.f,float max_age=Store::kMaxAge);
- static bool GetCandidateByMiss(const Store& store,int entity_index,float now,
-                                Candidate* candidates,std::size_t count,int missed_shots,
-                                float& out_eye_yaw,float sigma_degrees=15.f,
-                                float max_age=Store::kMaxAge);
-private:
- static float NormalizeYaw(float yaw);
- static float AngleDifference(float a,float b);
-};
+// Weight an eye-yaw candidate from the networked foot-yaw reference.
+// The preferred eye-yaw offset follows the observed foot-yaw side relative to LBY.
+float EyeYawWeight(const Sample& sample,float candidate_eye_yaw,float body_yaw,
+                   float min_eye_offset,float max_eye_offset,float now,
+                   float sigma_degrees=15.f,float max_age=Store::kMaxAge);
 }
