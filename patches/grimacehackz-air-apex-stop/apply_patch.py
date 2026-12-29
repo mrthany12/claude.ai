@@ -122,8 +122,8 @@ def patch_sources(root: Path) -> None:
         "\n"
         "\tcmd->m_forward_move = std::cos( counter_yaw ) * max_move_speed;\n"
         "\t// Source right-vector Y is negative at zero yaw, so side input\n"
-        "        // must use the inverse sine sign to oppose world-space velocity.\n"
-        "        \tcmd->m_side_move = -std::sin( counter_yaw ) * max_move_speed;\n"
+        "\t// must use the inverse sine sign to oppose world-space velocity.\n"
+        "\tcmd->m_side_move = -std::sin( counter_yaw ) * max_move_speed;\n"
         "}\n"
         "\n"
         "void Movement::UpdateJumpApex()\n"
@@ -338,10 +338,15 @@ def main() -> int:
     try:
         with zipfile.ZipFile(args.archive) as archive:
             archive.setpassword(args.password.encode("utf-8"))
+            output_root = args.output.resolve()
+            for member in archive.infolist():
+                destination = (output_root / member.filename).resolve()
+                if destination != output_root and output_root not in destination.parents:
+                    raise RuntimeError(f"Unsafe ZIP member path: {member.filename}")
             bad_member = archive.testzip()
             if bad_member:
                 raise RuntimeError(f"ZIP CRC check failed for {bad_member}")
-            archive.extractall(args.output)
+            archive.extractall(output_root)
 
         source_root = args.output / "grimacehackz"
         patch_sources(source_root)
