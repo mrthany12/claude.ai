@@ -1,27 +1,33 @@
-# Foot-yaw anchored brute-force resolver extension
+# Networked foot-yaw weighted brute-force resolver extension
 
-The networked foot yaw is the brute-force base angle. This design does **not** rank candidates or use heuristic candidate scoring.
+The spotted-entity update includes the server's absolute foot yaw (`angle_y`). Use that as a measured reference for brute-force candidate weighting.
 
-## Brute-force sequence
+## Heuristic
 
-For a fresh foot-yaw sample, the candidate eye yaw is:
+For each brute-force eye-yaw candidate, first reconstruct its animation state and obtain the **predicted foot yaw**. Compare that predicted foot yaw with the latest networked sample using circular angular distance:
 
-`normalize(foot_yaw + offset[misses] * max_yaw_delta)`
+`angular = exp(-0.5 * (angle_error / sigma)^2)`
 
-The 13-step fixed sequence is:
-`0, +1, -1, +5/6, -5/6, +4/6, -4/6, +3/6, -3/6, +2/6, -2/6, +1/6, -1/6`
-of the allowed yaw delta. With a 60-degree delta, this checks the center and then symmetric offsets out to both desync extremes. Each miss advances one slot; after 13 misses it cycles. A hit should reset the existing per-player miss counter.
+Then fade the evidence linearly as the sample ages:
 
-Use the actual animation state's allowed yaw delta when available; the helper defaults to 60 degrees. The stored spotted-entity foot yaw is treated as an anchor, never as the eye yaw itself.
+`freshness = max(0, 1 - sample_age / max_age)`
 
-## Parser / storage
+The candidate weight is:
+
+`weight = prior_weight * (1 + 3 * angular * freshness)`
+
+Default sigma is 15 degrees and max sample age is 1.5 seconds. Candidates are stable-sorted by descending weight; the existing per-player miss count selects the next candidate from that order. On a hit, reset the miss count. If the sample is stale or unavailable, the helper returns false so the caller uses its existing resolver path.
+
+**Important:** compare network foot yaw against each candidate's *predicted foot yaw*, not directly against candidate eye yaw. Foot yaw and eye yaw are not interchangeable. This is a soft heuristic, not a guarantee that the server sample describes the current simulation tick.
+
+## Parser
 
 `src/footyaw_resolver.h/.cpp` contains:
-- bounded decoder for legacy usermessage 25
-- per-player foot-yaw samples with a 1.5-second expiry
-- `BruteForce::GetCandidate(..., missed_shots, out_yaw, max_yaw_delta)`
+- bounds-checked protobuf parsing for legacy usermessage 25
+- per-player foot-yaw samples with expiry
+- `BruteForce::OrderByFootYaw` and `GetCandidateByMiss`
 
-The parser expects only the protobuf payload bytes. Filter usermessage type 25 in the caller.
+The parser expects only the protobuf payload bytes. Filter usermessage type 25 before calling it.
 
 ## Wire schema
 
@@ -36,6 +42,10 @@ References:
 
 ## Integration boundary
 
-The missing game-specific step is plumbing the parsed payload into one `footyaw::Store` and using `BruteForce::GetCandidate` in the resolver's angle-selection path, passing that player's existing miss count and animation state's max yaw delta. Do not mix the sampled foot yaw into `m_eye_angles.y` directly. Keep the existing LBY netvar update as the timing signal and keep samples expiring; spotted updates are intermittent and must not drive resolution once stale.
+The missing game-specific steps are:
+1. Feed the payload from usermessage type 25 into one `footyaw::Store`.
+2. Build the resolver's usual brute-force candidates. Run each candidate through the animation-state reconstruction and put the resulting predicted foot yaw in `Candidate::predicted_foot_yaw`.
+3. Call `GetCandidateByMiss` with that player's missed-shot count; use the returned eye yaw. Reset that player's miss count after a confirmed hit.
+4. Keep the existing LBY netvar update as the timing signal. The spotted sample is intermittent, so it only boosts candidate confidence while fresh.
 
-This branch contains the parser and the deterministic foot-yaw sweep helper. The hook and resolver call-site have not been wired into the encrypted source archive, and this code has not been compiled or gameplay-tested.
+This branch contains the parser and weighted candidate-ordering helper. The game-specific message hook and resolver call-site have not been wired into the encrypted source archive. No Windows build or gameplay test has been performed.
