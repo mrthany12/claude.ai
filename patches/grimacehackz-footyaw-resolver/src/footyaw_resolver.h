@@ -4,7 +4,12 @@
 #include <cstdint>
 
 namespace footyaw {
-struct Sample { float yaw=0.f; float received_at=-1.f; int entity_index=-1; bool valid=false; };
+struct Sample {
+ float yaw=0.f;
+ float received_at=-1.f;
+ int entity_index=-1;
+ bool valid=false;
+};
 
 class Store {
 public:
@@ -20,16 +25,33 @@ private:
  static bool ParseEntity(const std::uint8_t* data,std::size_t size,int& index,int& yaw,bool& has_yaw);
 };
 
-// Deterministic miss-based brute force. Foot yaw is the center of the sweep;
-// each miss advances to the next fixed offset. This does not score candidates.
+struct Candidate {
+ float eye_yaw=0.f;
+ // This is the foot yaw predicted by running the candidate eye yaw through
+ // the local animation-state reconstruction, not the candidate eye yaw itself.
+ float predicted_foot_yaw=0.f;
+ float prior_weight=1.f;
+ float weight=0.f;
+ float foot_yaw_error=0.f;
+};
+
+// Ranks resolver candidates using the server-networked foot yaw as evidence.
+// Candidates must carry their predicted foot yaw from the animation-state pass.
+// Misses advance through the ranked list, so this remains brute-force resolution.
 class BruteForce {
 public:
- static constexpr std::size_t kCandidateCount=13;
- static float Candidate(const Sample& sample,int missed_shots,float max_yaw_delta=60.f);
- static bool GetCandidate(const Store& store,int entity_index,float now,int missed_shots,
-                          float& out_yaw,float max_yaw_delta=60.f,float max_age=Store::kMaxAge);
- static void Reset(int& missed_shots) { missed_shots=0; }
+ static constexpr std::size_t kMaxCandidates=32;
+ static float FootYawWeight(const Sample& sample,float predicted_foot_yaw,float now,
+                            float sigma_degrees=15.f,float max_age=Store::kMaxAge);
+ static bool OrderByFootYaw(const Store& store,int entity_index,float now,
+                            Candidate* candidates,std::size_t count,
+                            float sigma_degrees=15.f,float max_age=Store::kMaxAge);
+ static bool GetCandidateByMiss(const Store& store,int entity_index,float now,
+                                Candidate* candidates,std::size_t count,int missed_shots,
+                                float& out_eye_yaw,float sigma_degrees=15.f,
+                                float max_age=Store::kMaxAge);
 private:
  static float NormalizeYaw(float yaw);
+ static float AngleDifference(float a,float b);
 };
 }
