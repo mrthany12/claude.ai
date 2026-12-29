@@ -121,7 +121,9 @@ def patch_sources(root: Path) -> None:
         "\t} );\n"
         "\n"
         "\tcmd->m_forward_move = std::cos( counter_yaw ) * max_move_speed;\n"
-        "\tcmd->m_side_move = std::sin( counter_yaw ) * max_move_speed;\n"
+        "\t// Source right-vector Y is negative at zero yaw, so side input\n"
+        "        // must use the inverse sine sign to oppose world-space velocity.\n"
+        "        \tcmd->m_side_move = -std::sin( counter_yaw ) * max_move_speed;\n"
         "}\n"
         "\n"
         "void Movement::UpdateJumpApex()\n"
@@ -251,7 +253,7 @@ def patch_sources(root: Path) -> None:
         "\tconst float counter_yaw = std::atan2( -vel.y, -vel.x ) - view_yaw;\n"
         "\n"
         "\tcmd->m_forward_move = std::cos( counter_yaw ) * wish_speed;\n"
-        "\tcmd->m_side_move = std::sin( counter_yaw ) * wish_speed;\n"
+        "\tcmd->m_side_move = -std::sin( counter_yaw ) * wish_speed;\n"
         "}\n"
     )
     m = replace_once(m, old_null_velocity, new_null_velocity, "movement.cpp NullVelocity")
