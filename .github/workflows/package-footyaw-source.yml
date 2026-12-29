@@ -1,0 +1,33 @@
+name: Package foot-yaw source
+on:
+  push:
+    branches:
+      - feature/jump-scout-apex-air-stop
+    paths:
+      - .github/workflows/package-footyaw-source.yml
+      - patches/grimacehackz-footyaw-resolver/**
+      - grimacehackz hackvshack.net.zip
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Apply integration patch
+        run: |
+          python patches/grimacehackz-footyaw-resolver/apply_patch.py \
+            --archive "grimacehackz hackvshack.net.zip" \
+            --password "hvh.net" \
+            --output "footyaw-build"
+      - name: Create full source archive
+        run: |
+          cd footyaw-build
+          zip -qr ../grimacehackz-footyaw-full-source.zip grimacehackz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grimacehackz-footyaw-full-source
+          path: grimacehackz-footyaw-full-source.zip
+          if-no-files-found: error
+          retention-days: 7
